@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DigiQC — Project Portal</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --orange: #F97316; --orange-d: #EA580C; --orange-bg: #FFF7ED;
+  --green: #22C55E; --red: #EF4444; --blue: #3B82F6;
+  --bg: #F8FAFC; --card: #fff; --border: #E2E8F0;
+  --text: #1E293B; --muted: #94A3B8; --radius: 8px;
+  --font: 'Segoe UI', system-ui, sans-serif;
+}
+body { font-family: var(--font); background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; }
+
+/* ── Login ── */
+#login-screen {
+  display: flex; align-items: center; justify-content: center;
+  height: 100vh;
+  background: linear-gradient(135deg, #FFF6F0 0%, #FFE4D6 50%, #F8F5F2 100%);
+}
+.login-card {
+  background: var(--card); border-radius: 16px; padding: 48px 40px;
+  width: 380px; box-shadow: 0 20px 60px rgba(0,0,0,0.1); text-align: center;
+}
+.login-card h1 { font-size: 28px; font-weight: 800; margin-bottom: 4px; }
+.login-card h1 span { color: var(--orange); }
+.login-card p { color: var(--muted); font-size: 13px; margin-bottom: 28px; }
+.field { text-align: left; margin-bottom: 16px; }
+.field label { display: block; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 5px; }
+.field input { width: 100%; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius); font-size: 14px; font-family: var(--font); outline: none; transition: border-color 0.15s; }
+.field input:focus { border-color: var(--orange); }
+.btn-login { width: 100%; padding: 12px; background: var(--orange); color: #fff; border: none; border-radius: var(--radius); font-size: 15px; font-weight: 700; cursor: pointer; font-family: var(--font); transition: background 0.15s; }
+.btn-login:hover { background: var(--orange-d); }
+.btn-login:disabled { opacity: 0.6; cursor: not-allowed; }
+.error-msg { background: #FEF2F2; color: var(--red); border: 1px solid #FECACA; border-radius: var(--radius); padding: 10px 14px; font-size: 13px; margin-bottom: 16px; display: none; }
+
+/* ── Main App ── */
+#app-screen { display: none; flex-direction: column; height: 100vh; }
+
+/* Header */
+.header {
+  background: var(--card); border-bottom: 1px solid var(--border);
+  padding: 0 24px; height: 56px; display: flex; align-items: center; gap: 16px;
+  flex-shrink: 0;
+}
+.header .logo { font-size: 20px; font-weight: 800; }
+.header .logo span { color: var(--orange); }
+.header .subtitle { font-size: 13px; color: var(--muted); }
+.header .actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.btn-sm { padding: 6px 14px; border-radius: var(--radius); font-size: 12px; font-weight: 600; cursor: pointer; font-family: var(--font); border: 1px solid var(--border); background: var(--card); color: var(--text); transition: all 0.15s; }
+.btn-sm:hover { border-color: var(--orange); color: var(--orange); }
+.btn-orange { background: var(--orange); color: #fff; border-color: var(--orange); }
+.btn-orange:hover { background: var(--orange-d); color: #fff; border-color: var(--orange-d); }
+
+/* Toolbar */
+.toolbar { background: var(--card); border-bottom: 1px solid var(--border); padding: 8px 24px; display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.toolbar select { padding: 7px 12px; border: 1px solid var(--border); border-radius: var(--radius); font-size: 13px; font-family: var(--font); outline: none; background: var(--bg); cursor: pointer; }
+.toolbar select:focus { border-color: var(--orange); }
+.toolbar input[type=file] { font-size: 12px; color: var(--muted); }
+.badge { padding: 3px 10px; border-radius: 99px; font-size: 11px; font-weight: 700; }
+.badge-connected { background: #DCFCE7; color: #15803D; }
+.badge-offline { background: #FEF3C7; color: #92400E; }
+
+/* Content */
+.content { flex: 1; display: grid; grid-template-columns: 1fr 340px; overflow: hidden; min-height: 0; }
+
+/* Viewer pane */
+.viewer-pane { background: #0F172A; position: relative; }
+#bim-iframe { width: 100%; height: 100%; border: none; display: block; }
+.viewer-placeholder {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 12px; color: #475569;
+}
+.viewer-placeholder .icon { font-size: 48px; opacity: 0.4; }
+.viewer-placeholder p { font-size: 14px; }
+
+/* Right Panel */
+.right-panel { background: var(--card); border-left: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+.panel-tabs { display: flex; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.panel-tab { flex: 1; padding: 12px 8px; font-size: 12px; font-weight: 600; text-align: center; cursor: pointer; border-bottom: 2px solid transparent; color: var(--muted); transition: all 0.15s; background: none; border-top: none; border-left: none; border-right: none; font-family: var(--font); }
+.panel-tab.active { color: var(--orange); border-bottom-color: var(--orange); }
+.panel-body { flex: 1; overflow-y: auto; padding: 16px; }
+
+/* Element Panel */
+.element-card { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin-bottom: 12px; }
+.element-card .el-label { font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 4px; }
+.element-card .el-value { font-size: 12px; font-family: monospace; color: var(--text); word-break: break-all; }
+.nomen-box { background: #DCFCE7; border: 1px solid #86EFAC; border-radius: var(--radius); padding: 10px 14px; margin-bottom: 8px; }
+.nomen-box .path { font-size: 13px; font-weight: 700; color: #15803D; word-break: break-all; }
+.input-row { display: flex; gap: 6px; margin-bottom: 6px; }
+.nomen-input { flex: 1; padding: 9px 12px; border: 1px solid var(--border); border-radius: var(--radius); font-size: 13px; font-family: var(--font); outline: none; }
+.nomen-input:focus { border-color: var(--orange); }
+.btn-save { padding: 9px 16px; background: var(--orange); color: #fff; border: none; border-radius: var(--radius); font-size: 13px; font-weight: 700; cursor: pointer; font-family: var(--font); }
+.btn-save:disabled { opacity: 0.5; cursor: not-allowed; }
+.hint { font-size: 11px; color: var(--muted); }
+.empty-state { text-align: center; padding: 32px 16px; color: var(--muted); font-size: 13px; }
+.empty-icon { font-size: 36px; margin-bottom: 8px; opacity: 0.4; }
+
+/* WBS Tree */
+.wbs-item { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; border-radius: var(--radius); border: 1px solid var(--border); margin-bottom: 6px; cursor: pointer; transition: all 0.15s; font-size: 13px; background: var(--bg); }
+.wbs-item:hover { border-color: var(--orange); background: var(--orange-bg); color: var(--orange); }
+.wbs-item.active { border-color: var(--orange); background: var(--orange-bg); color: var(--orange); font-weight: 600; }
+.wbs-path { font-family: monospace; font-size: 12px; }
+.wbs-arrow { color: var(--orange); font-weight: 700; }
+
+/* Checklists */
+.checklist-item { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 6px; }
+.checklist-title { font-size: 13px; font-weight: 600; }
+.checklist-status { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; margin-top: 4px; }
+.status-Blue { background: #DBEAFE; color: #1D4ED8; }
+.status-Red { background: #FEE2E2; color: #DC2626; }
+.status-Yellow { background: #FEF3C7; color: #92400E; }
+.status-Green { background: #DCFCE7; color: #15803D; }
+
+/* Bridge Log */
+.log-item { padding: 7px 10px; border-radius: var(--radius); font-size: 11px; font-family: monospace; margin-bottom: 4px; background: var(--bg); border-left: 3px solid var(--border); }
+.log-sent { border-left-color: var(--orange); }
+.log-received { border-left-color: var(--green); }
+.log-type { font-weight: 700; font-size: 10px; letter-spacing: 0.5px; }
+.log-sent .log-type { color: var(--orange); }
+.log-received .log-type { color: var(--green); }
+.log-data { color: var(--muted); margin-top: 2px; word-break: break-all; }
+
+/* Toast */
+#toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: #fff; padding: 10px 20px; border-radius: 99px; font-size: 13px; font-weight: 600; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 999; white-space: nowrap; }
+#toast.show { opacity: 1; }
+
+/* Divider */
+hr { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
+
+/* Spinner */
+.spinner { width: 24px; height: 24px; border: 2px solid var(--border); border-top-color: var(--orange); border-radius: 50%; animation: spin 0.7s linear infinite; display: inline-block; }
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<!-- ── LOGIN SCREEN ── -->
+<div id="login-screen">
+  <div class="login-card">
+    <h1>digi<span>QC</span></h1>
+    <p>Sign in to your construction QA workspace</p>
+    <div id="login-error" class="error-msg"></div>
+    <div class="field">
+      <label>Email</label>
+      <input type="email" id="email" placeholder="you@company.com" />
+    </div>
+    <div class="field">
+      <label>Password</label>
+      <input type="password" id="password" placeholder="••••••••" onkeydown="if(event.key==='Enter')doLogin()" />
+    </div>
+    <button class="btn-login" id="login-btn" onclick="doLogin()">Sign In</button>
+  </div>
+</div>
+
+<!-- ── MAIN APP ── -->
+<div id="app-screen">
+  <div class="header">
+    <div class="logo">digi<span>QC</span></div>
+    <span style="color:var(--border)">|</span>
+    <span class="subtitle">BIM Integration Portal</span>
+    <div class="actions">
+      <span id="bridge-badge" class="badge badge-offline">⬤ Bridge Offline</span>
+      <span id="user-label" style="font-size:12px;color:var(--muted)"></span>
+      <button class="btn-sm" onclick="doLogout()">Sign Out</button>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <select id="project-select" onchange="onProjectChange()">
+      <option value="">— Select Project —</option>
+    </select>
+    <input type="file" id="ifc-file" accept=".ifc" onchange="onIFCSelected(this)" style="display:none" />
+    <span style="font-size:12px;color:var(--muted)" id="load-status"></span>
+  </div>
+
+  <div class="content">
+    <!-- BIM Viewer iframe -->
+    <div class="viewer-pane" style="position:relative">
+      <div class="viewer-placeholder" id="viewer-placeholder">
+        <div class="icon">🏗️</div>
+        <p>Select a project and upload an IFC file to begin</p>
+      </div>
+      <iframe id="bim-iframe" style="display:none"
+        src="https://digiqc-web.vercel.app/bridge"
+        allow="fullscreen" title="DigiQC BIM Viewer"></iframe>
+    </div>
+
+    <!-- Right Panel -->
+    <div class="right-panel">
+      <div class="panel-tabs">
+        <button class="panel-tab active" onclick="switchTab('element')">📌 Element</button>
+        <button class="panel-tab" onclick="switchTab('wbs')">🌲 WBS Tree</button>
+        <button class="panel-tab" onclick="switchTab('log')">📡 Bridge Log</button>
+      </div>
+
+      <div class="panel-body" id="tab-element">
+        <div id="element-idle" class="empty-state">
+          <div class="empty-icon">👆</div>
+          <p>Double-click any element in the 3D model to select it</p>
+        </div>
+        <div id="element-panel" style="display:none">
+          <div class="element-card">
+            <div class="el-label">Express ID</div>
+            <div class="el-value" id="el-express">—</div>
+          </div>
+          <div class="element-card">
+            <div class="el-label">Global ID</div>
+            <div class="el-value" id="el-global">—</div>
+          </div>
+          <div class="element-card">
+            <div class="el-label">IFC Type</div>
+            <div class="el-value" id="el-type">—</div>
+          </div>
+          <hr />
+          <!-- Existing nomenclature -->
+          <div id="existing-nomen" style="display:none">
+            <div class="el-label" style="margin-bottom:6px">Current Nomenclature</div>
+            <div id="existing-nomen-list"></div>
+            <hr />
+          </div>
+          <!-- Checklist data -->
+          <div id="checklist-section" style="display:none">
+            <div class="el-label" style="margin-bottom:6px">DigiQC Checklists</div>
+            <div id="checklist-list"></div>
+            <hr />
+          </div>
+          <!-- Assign nomenclature -->
+          <div class="el-label" style="margin-bottom:6px">Assign Nomenclature</div>
+          <div class="input-row">
+            <input id="nomen-input" class="nomen-input" type="text" placeholder="e.g. WatchmanRoom/Floor1/Wall1" onkeydown="if(event.key==='Enter')saveNomenclature()" />
+            <button class="btn-save" id="save-btn" onclick="saveNomenclature()">Save</button>
+          </div>
+          <div class="hint">Use / to separate hierarchy levels</div>
+        </div>
+      </div>
+
+      <div class="panel-body" id="tab-wbs" style="display:none">
+        <div id="wbs-empty" class="empty-state">
+          <div class="empty-icon">🌲</div>
+          <p>No elements named yet. Click elements in the 3D model to assign nomenclature.</p>
+        </div>
+        <div id="wbs-tree"></div>
+      </div>
+
+      <div class="panel-body" id="tab-log" style="display:none">
+        <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:0.8px">postMessage Bridge</div>
+        <div id="log-container"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ─── CONFIG ───────────────────────────────────────────────
+const SUPABASE_URL  = 'https://xbukbeiwintnbcavehdn.supabase.co';
+const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhidWtiZWl3aW50bmJjYXZlaGRuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkxODI5NzIsImV4cCI6MjA5NDc1ODk3Mn0.eb7RObjP0wwedMG17v-OqZue3CoHyA-5P8ljL0gCpMI';
+const API_BASE      = 'https://digiqc-web.onrender.com';
+const VIEWER_ORIGIN = 'https://digiqc-web.vercel.app';
+
+// ─── INIT ─────────────────────────────────────────────────
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+let session  = null;
+let projects = [];
+let activeProject = null;
+let selectedElement = null;
+let wbsItems = {};
+let bridgeReady = false;
+let globalExpressMap = {};
+let elementColors = {};
+
+// ─── AUTH ─────────────────────────────────────────────────
+sb.auth.onAuthStateChange((event, s) => {
+  session = s;
+  if (s) showApp(s);
+  else showLogin();
+});
+
+async function doLogin() {
+  const email    = document.getElementById('email').value.trim();
+  const password = document.getElementById('password').value;
+  const btn      = document.getElementById('login-btn');
+  const errBox   = document.getElementById('login-error');
+  errBox.style.display = 'none';
+  btn.disabled = true; btn.textContent = 'Signing in…';
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) {
+    errBox.textContent = error.message;
+    errBox.style.display = 'block';
+    btn.disabled = false; btn.textContent = 'Sign In';
+  }
+}
+
+async function doLogout() {
+  await sb.auth.signOut();
+}
+
+function showLogin() {
+  document.getElementById('login-screen').style.display = 'flex';
+  document.getElementById('app-screen').style.display  = 'none';
+}
+
+async function showApp(s) {
+  document.getElementById('login-screen').style.display = 'none';
+  document.getElementById('app-screen').style.display   = 'flex';
+  document.getElementById('user-label').textContent = s.user.email;
+  await loadProjects();
+  showIframe();
+}
+
+// ─── PROJECTS ─────────────────────────────────────────────
+async function loadProjects() {
+  try {
+    const res = await apiFetch(`/api/projects/${session.user.id}`);
+    projects  = res.projects || [];
+    const sel = document.getElementById('project-select');
+    sel.innerHTML = '<option value="">— Select Project —</option>';
+    projects.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p.id; opt.textContent = p.name;
+      sel.appendChild(opt);
+    });
+    if (projects.length === 1) { sel.value = projects[0].id; onProjectChange(); }
+  } catch (e) { toast('Failed to load projects'); }
+}
+
+async function onProjectChange() {
+  const id = document.getElementById('project-select').value;
+  activeProject = projects.find(p => String(p.id) === String(id)) || null;
+  wbsItems = {}; globalExpressMap = {}; elementColors = {};
+  if (!activeProject) return;
+
+  try {
+    document.getElementById('load-status').textContent = 'Fetching model…';
+    const res = await apiFetch(`/api/cloud-models/${activeProject.bucket_name}`);
+    if (res.models && res.models.length > 0) {
+      const latestModel = res.models[0];
+      const modelUrl = `https://xbukbeiwintnbcavehdn.supabase.co/storage/v1/object/public/${activeProject.bucket_name}/${latestModel}`;
+      sendToViewer({ type: 'DIGIQC_LOAD_URL', data: { url: modelUrl } });
+      document.getElementById('load-status').textContent = `Loading ${latestModel}…`;
+
+      // Parse IFC on backend to get tree + GlobalId→ExpressId map
+      try {
+        const parsed = await apiFetch('/api/parse-cloud-ifc/', {
+          method: 'POST',
+          body: JSON.stringify({ bucket_name: activeProject.bucket_name, filename: latestModel, project_id: activeProject.id })
+        });
+        if (parsed.tree_data) {
+          const g2e = {};
+          Object.values(parsed.tree_data).forEach(floor => {
+            Object.values(floor).forEach(typeList => {
+              typeList.forEach(el => { g2e[el.GlobalId] = el.ExpressId; });
+            });
+          });
+          globalExpressMap = g2e;
+          sendToViewer({ type: 'DIGIQC_TREE_DATA', data: { tree_data: parsed.tree_data, is_4x3: parsed.is_4x3 } });
+          document.getElementById('load-status').textContent = '✓ Model loaded';
+        }
+      } catch { document.getElementById('load-status').textContent = '✓ Model loaded'; }
+    } else {
+      document.getElementById('load-status').textContent = 'No model found';
+    }
+  } catch (e) {
+    document.getElementById('load-status').textContent = 'Failed: ' + e.message;
+  }
+
+  await loadWBSFromDB();
+  if (Object.keys(globalExpressMap).length > 0) fetchAndApplyColors();
+}
+
+// ─── LOAD WBS FROM DB ─────────────────────────────────────
+async function loadWBSFromDB() {
+  if (!activeProject) return;
+  try {
+    const res = await apiFetch(`/api/projects/${activeProject.id}/offline-bundle`);
+    const aliases = res.aliases || {};
+    wbsItems = {};
+    Object.entries(aliases).forEach(([globalId, fullName]) => {
+      const cleanName = String(fullName).replace(`${activeProject.name}/`, '');
+      wbsItems[cleanName] = { globalID: globalId, expressID: null };
+    });
+    // Send nomen map to viewer (globalId → fullName)
+    sendToViewer({ type: 'DIGIQC_NOMEN_MAP', data: aliases });
+    renderWBS();
+    // If we already have the express map, apply colors immediately
+    if (Object.keys(globalExpressMap).length > 0) fetchAndApplyColors();
+  } catch { /* no bundle yet */ }
+}
+
+// ─── IFRAME ───────────────────────────────────────────────
+function showIframe() {
+  const iframe = document.getElementById('bim-iframe');
+  const ph     = document.getElementById('viewer-placeholder');
+  iframe.style.display = 'block';
+  ph.style.display     = 'none';
+}
+
+function sendToViewer(data) {
+  const iframe = document.getElementById('bim-iframe');
+  iframe.contentWindow?.postMessage(data, VIEWER_ORIGIN);
+  addLog('sent', data.type, JSON.stringify(data).substring(0, 80));
+}
+
+function onIFCSelected(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  sendToViewer({ type: 'DIGIQC_LOAD_FILE', data: { url, name: file.name } });
+  document.getElementById('load-status').textContent = `Loading ${file.name}…`;
+}
+
+// ─── postMessage IN ───────────────────────────────────────
+window.addEventListener('message', async (event) => {
+  if (event.origin !== VIEWER_ORIGIN) return;
+  const { type, ...rest } = event.data || {};
+  if (!type) return;
+
+  addLog('received', type, JSON.stringify(rest).substring(0, 80));
+
+  switch (type) {
+    case 'DIGIQC_READY':
+      bridgeReady = true;
+      document.getElementById('bridge-badge').textContent = '⬤ Bridge Active';
+      document.getElementById('bridge-badge').className   = 'badge badge-connected';
+      if (activeProject) await loadWBSFromDB();
+      break;
+
+    case 'DIGIQC_GLOBAL_EXPRESS_MAP':
+      // BimBridge sent us the globalId→expressId map — now fetch colors and apply
+      globalExpressMap = rest || {};
+      if (activeProject) {
+        fetchAndApplyColors();
+      }
+      break;
+
+    case 'DIGIQC_MODEL_LOADED':
+      document.getElementById('load-status').textContent = '✓ Model loaded';
+      toast('IFC model loaded in viewer');
+      break;
+
+    case 'DIGIQC_SELECTED':
+      selectedElement = { expressID: rest.expressID, globalID: rest.globalID, ifcType: rest.ifcType };
+      showElementPanel();
+      if (rest.existingNomenclature) await loadChecklistsForElement(rest.globalID);
+      break;
+
+    case 'DIGIQC_NAMED':
+      // Viewer confirmed a nomenclature was saved — update our WBS
+      if (rest.nomenclature && rest.globalID) {
+        const cleanName = String(rest.nomenclature).replace(`${activeProject?.name}/`, '');
+        wbsItems[cleanName] = { globalID: rest.globalID, expressID: rest.expressID };
+        renderWBS();
+      }
+      break;
+
+    case 'DIGIQC_DESELECTED':
+      selectedElement = null;
+      document.getElementById('element-idle').style.display  = 'block';
+      document.getElementById('element-panel').style.display = 'none';
+      document.querySelectorAll('.wbs-item').forEach(el => el.classList.remove('active'));
+      break;
+  }
+});
+
+// ─── ELEMENT PANEL ────────────────────────────────────────
+function showElementPanel() {
+  document.getElementById('element-idle').style.display  = 'none';
+  document.getElementById('element-panel').style.display = 'block';
+  document.getElementById('el-express').textContent = selectedElement.expressID || '—';
+  document.getElementById('el-global').textContent  = selectedElement.globalID  || '—';
+  document.getElementById('el-type').textContent    = selectedElement.ifcType   || '—';
+  document.getElementById('nomen-input').value = '';
+  document.getElementById('existing-nomen').style.display  = 'none';
+  document.getElementById('checklist-section').style.display = 'none';
+  switchTab('element');
+  if (activeProject && selectedElement.globalID) {
+    loadChecklistsForElement(selectedElement.globalID);
+  }
+}
+
+async function loadChecklistsForElement(globalID) {
+  if (!activeProject || !globalID) return;
+  try {
+    const res = await apiFetch(`/api/qa-checklist/${activeProject.id}/${globalID}`);
+
+    // Show existing nomenclatures
+    const aliases = res.aliases || (res.alias ? [res.alias] : []);
+    if (aliases.length > 0) {
+      document.getElementById('existing-nomen').style.display = 'block';
+      const list = document.getElementById('existing-nomen-list');
+      list.innerHTML = aliases.map(a => {
+        const clean = a.replace(`${activeProject.name}/`, '');
+        return `<div class="nomen-box"><div class="path">📍 ${clean}</div></div>`;
+      }).join('');
+      // Pre-fill input with base alias
+      const base = aliases[0].replace(`${activeProject.name}/`, '');
+      document.getElementById('nomen-input').value = base;
+    }
+
+    // Show checklists
+    if (res.checklists && res.checklists.length > 0) {
+      document.getElementById('checklist-section').style.display = 'block';
+      const cl = document.getElementById('checklist-list');
+      cl.innerHTML = res.checklists.map(c => `
+        <div class="checklist-item">
+          <div class="checklist-title">${c.checklist_title}</div>
+          <span class="checklist-status status-${c.status}">${statusLabel(c.status)}</span>
+          ${c.digiqc_nomenclature ? `<div style="font-size:11px;color:var(--muted);margin-top:4px;font-family:monospace">${c.digiqc_nomenclature.replace(activeProject.name + '/','')}</div>` : ''}
+        </div>
+      `).join('');
+    }
+  } catch (e) { /* no data yet */ }
+}
+
+function statusLabel(s) {
+  return { Blue:'To Do', Red:'Submitted', Yellow:'Pending Approval', Green:'Approved' }[s] || s;
+}
+
+// ─── SAVE NOMENCLATURE ────────────────────────────────────
+async function saveNomenclature() {
+  const val = document.getElementById('nomen-input').value.trim();
+  if (!val || !selectedElement || !activeProject) return;
+  const btn = document.getElementById('save-btn');
+  btn.disabled = true; btn.textContent = '…';
+  try {
+    await apiFetch('/api/save-alias/', {
+      method: 'POST',
+      body: JSON.stringify({
+        project_id: activeProject.id,
+        global_id: selectedElement.globalID,
+        digiqc_name: val,
+      })
+    });
+
+    // Update WBS
+    wbsItems[val] = { globalID: selectedElement.globalID, expressID: selectedElement.expressID };
+    renderWBS();
+
+    // Tell viewer about the new nomenclature
+    sendToViewer({
+      type: 'DIGIQC_NOMEN_MAP',
+      data: {
+        [selectedElement.expressID]: `${activeProject.name}/${val}`,
+        [selectedElement.globalID]: `${activeProject.name}/${val}`,
+      }
+    });
+
+    toast(`✓ Saved: ${val}`);
+    await loadChecklistsForElement(selectedElement.globalID);
+  } catch (e) {
+    toast('Failed to save nomenclature');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Save';
+  }
+}
+
+// ─── COLOR HELPERS ────────────────────────────────────────
+const COLOR_STYLE = {
+  Blue:   { bg:'#DBEAFE', color:'#1D4ED8', dot:'#3B82F6', label:'To Do' },
+  Red:    { bg:'#FEE2E2', color:'#DC2626', dot:'#EF4444', label:'Submitted' },
+  Yellow: { bg:'#FEF3C7', color:'#92400E', dot:'#F59E0B', label:'Pending' },
+  Green:  { bg:'#DCFCE7', color:'#15803D', dot:'#22C55E', label:'Approved' },
+};
+
+// ─── FETCH AND APPLY COLORS ───────────────────────────────
+async function fetchAndApplyColors() {
+  if (!activeProject) return;
+  try {
+    const res = await apiFetch(`/api/model-colors/${activeProject.id}`);
+    elementColors = res.colors || {};
+    sendToViewer({ type: 'DIGIQC_APPLY_COLORS', data: elementColors });
+    renderWBS();
+  } catch { /* colors optional */ }
+}
+
+// ─── WBS TREE ─────────────────────────────────────────────
+function buildTree(items) {
+  // items: { nom: string, globalID, color }
+  // Build nested object from path segments
+  const tree = {};
+  items.forEach(({ nom, globalID, color }) => {
+    const parts = nom.split('/');
+    let node = tree;
+    parts.forEach((part, i) => {
+      if (!node[part]) node[part] = { _children: {}, _leaves: [] };
+      if (i === parts.length - 1) {
+        node[part]._leaves.push({ nom, globalID, color });
+      }
+      node = node[part]._children;
+    });
+  });
+  return tree;
+}
+
+function renderTreeNode(node, depth = 0, pathPrefix = '') {
+  return Object.entries(node).map(([key, val]) => {
+    const fullPath = pathPrefix ? `${pathPrefix}/${key}` : key;
+    const hasChildren = Object.keys(val._children).length > 0;
+    const leaves = val._leaves || [];
+    const indent = depth * 14;
+
+    let html = '';
+
+    if (leaves.length > 0) {
+      leaves.forEach(leaf => {
+        const cs = leaf.color ? COLOR_STYLE[leaf.color] : null;
+        const dot = `<span style="width:7px;height:7px;border-radius:50%;background:${cs ? cs.dot : '#CBD5E1'};flex-shrink:0;display:inline-block"></span>`;
+        const badge = cs ? `<span style="padding:1px 6px;border-radius:99px;font-size:10px;font-weight:700;background:${cs.bg};color:${cs.color};flex-shrink:0">${cs.label}</span>` : '';
+        html += `<div class="wbs-item" data-nom="${leaf.nom}" onclick="highlightElement('${leaf.nom}')"
+          style="padding:7px 10px 7px ${14 + indent}px;display:flex;align-items:center;gap:6px">
+          ${dot}
+          <span class="wbs-path" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px">${key}</span>
+          ${badge}
+          <span class="wbs-arrow" style="font-size:11px">→</span>
+        </div>`;
+      });
+    } else {
+      // Folder node
+      html += `<div style="padding:6px 10px 4px ${10 + indent}px;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;display:flex;align-items:center;gap:5px">
+        <span style="opacity:0.5">▶</span> ${key}
+      </div>`;
+    }
+
+    if (hasChildren) {
+      html += renderTreeNode(val._children, depth + 1, fullPath);
+    }
+
+    return html;
+  }).join('');
+}
+
+function renderWBS() {
+  const tree  = document.getElementById('wbs-tree');
+  const empty = document.getElementById('wbs-empty');
+  const keys  = Object.keys(wbsItems);
+  if (keys.length === 0) { empty.style.display = 'block'; tree.innerHTML = ''; return; }
+  empty.style.display = 'none';
+
+  const items = keys.map(nom => ({
+    nom,
+    globalID: wbsItems[nom]?.globalID || '',
+    color: elementColors[wbsItems[nom]?.globalID] || null,
+  }));
+
+  const treeData = buildTree(items);
+  tree.innerHTML = renderTreeNode(treeData);
+}
+
+function highlightElement(nomenclature) {
+  // Send highlight message — BimBridge uses its globalToExpress map
+  sendToViewer({ type: 'DIGIQC_HIGHLIGHT', data: { nomenclature: `${activeProject?.name}/${nomenclature}` } });
+  document.querySelectorAll('.wbs-item').forEach(el => {
+    el.classList.toggle('active', el.dataset.nom === nomenclature);
+  });
+  switchTab('element');
+  const item = wbsItems[nomenclature];
+  if (item?.globalID) loadChecklistsForElement(item.globalID);
+}
+
+// ─── TABS ─────────────────────────────────────────────────
+function switchTab(name) {
+  ['element','wbs','log'].forEach(t => {
+    document.getElementById(`tab-${t}`).style.display = t === name ? 'block' : 'none';
+  });
+  document.querySelectorAll('.panel-tab').forEach((btn, i) => {
+    btn.classList.toggle('active', ['element','wbs','log'][i] === name);
+  });
+}
+
+// ─── API ──────────────────────────────────────────────────
+async function apiFetch(path, options = {}) {
+  // Always use the current session token directly
+  const token = session?.access_token;
+  if (!token) throw new Error('Not authenticated');
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}`, ...options.headers },
+    ...options,
+  });
+  if (!res.ok) throw new Error(`${res.status}`);
+  return res.json();
+}
+
+// ─── LOG ──────────────────────────────────────────────────
+function addLog(dir, type, data) {
+  const c    = document.getElementById('log-container');
+  const item = document.createElement('div');
+  item.className = `log-item log-${dir}`;
+  item.innerHTML = `<div class="log-type">${dir === 'sent' ? '↑ SENT' : '↓ RECEIVED'} · ${type}</div><div class="log-data">${data || ''}</div>`;
+  c.prepend(item);
+  while (c.children.length > 30) c.removeChild(c.lastChild);
+}
+
+// ─── TOAST ────────────────────────────────────────────────
+function toast(msg, ms = 2500) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), ms);
+}
+</script>
+</body>
+</html>
